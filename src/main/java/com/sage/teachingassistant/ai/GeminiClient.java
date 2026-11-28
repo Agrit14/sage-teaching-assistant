@@ -6,8 +6,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+
+import java.time.Duration;
 
 import java.util.List;
 import java.util.Map;
@@ -35,7 +38,12 @@ public class GeminiClient {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
         this.model = model != null ? model.trim() : "gemini-3.5-flash";
         this.baseUrl = baseUrl != null ? baseUrl.trim() : "https://generativelanguage.googleapis.com/v1beta/models";
-        this.restClient = RestClient.builder().build();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(45));
+        this.restClient = RestClient.builder()
+                .requestFactory(requestFactory)
+                .build();
         this.objectMapper = objectMapper;
     }
 
@@ -91,21 +99,85 @@ public class GeminiClient {
         return generateMock(prompt);
     }
 
+    /**
+     * Strict text generation for the Research Agent (never falls back to mock educational text).
+     */
+    public String generateStrict(String systemInstruction, String prompt) {
+        return generateStrictInternal(systemInstruction, prompt, false);
+    }
+
+    /**
+     * Structured JSON generation for the Research Agent, reusing the configured Gemini model.
+     */
+    public String generateJson(String systemInstruction, String prompt) {
+        String raw = generateStrictInternal(systemInstruction, prompt, true);
+        return stripMarkdownJsonFence(raw);
+    }
+
+    private String generateStrictInternal(String systemInstruction, String prompt, boolean jsonMode) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("GEMINI_API_KEY is not configured. Please set GEMINI_API_KEY to run AI research.");
+        }
+
+        Exception lastError = null;
+        try {
+            String result = callApi(this.model, systemInstruction, prompt, false, jsonMode);
+            if (result != null && !result.isBlank()) {
+                return result;
+            }
+        } catch (Exception e) {
+            lastError = e;
+            log.warn("Primary model {} failed (jsonMode={}): {}", this.model, jsonMode, e.getMessage());
+        }
+
+        if (!this.model.equals(FALLBACK_MODEL)) {
+            try {
+                log.info("Falling back to secondary model {} (jsonMode={})", FALLBACK_MODEL, jsonMode);
+                String result = callApi(FALLBACK_MODEL, systemInstruction, prompt, false, jsonMode);
+                if (result != null && !result.isBlank()) {
+                    return result;
+                }
+            } catch (Exception e) {
+                lastError = e;
+                log.error("Fallback model {} also failed: {}", FALLBACK_MODEL, e.getMessage());
+            }
+        }
+
+        throw new IllegalStateException("Gemini API call failed: " + (lastError != null ? lastError.getMessage() : "empty response"), lastError);
+    }
+
+    private String stripMarkdownJsonFence(String text) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        if (trimmed.startsWith("```")) {
+            int firstNewline = trimmed.indexOf('\n');
+            if (firstNewline > 0) {
+                trimmed = trimmed.substring(firstNewline + 1);
+            }
+            if (trimmed.endsWith("```")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 3);
+            }
+        }
+        return trimmed.trim();
+    }
+
     private String callApi(String modelName, String systemInstruction, String prompt, boolean enableSearch) {
+        return callApi(modelName, systemInstruction, prompt, enableSearch, false);
+    }
+
+    private String callApi(String modelName, String systemInstruction, String prompt, boolean enableSearch, boolean jsonMode) {
         String url = baseUrl + "/" + modelName + ":generateContent?key=" + apiKey;
 
-        Map<String, Object> requestPayload;
+        Map<String, Object> requestPayload = new java.util.HashMap<>();
+        requestPayload.put("system_instruction", Map.of("parts", List.of(Map.of("text", systemInstruction))));
+        requestPayload.put("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))));
         if (enableSearch) {
-            requestPayload = Map.of(
-                    "system_instruction", Map.of("parts", List.of(Map.of("text", systemInstruction))),
-                    "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-                    "tools", List.of(Map.of("google_search", Map.of()))
-            );
-        } else {
-            requestPayload = Map.of(
-                    "system_instruction", Map.of("parts", List.of(Map.of("text", systemInstruction))),
-                    "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt))))
-            );
+            requestPayload.put("tools", List.of(Map.of("google_search", Map.of())));
+        }
+        if (jsonMode) {
+            requestPayload.put("generationConfig", Map.of("responseMimeType", "application/json"));
         }
 
         String responseBody = restClient.post()

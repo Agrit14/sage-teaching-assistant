@@ -54,3 +54,24 @@ sage:
   storage:
     path: ${SAGE_STORAGE_PATH:./data/files}
 
+research:
+  tavily:
+    api-key: ${TAVILY_API_KEY:}
+    base-url: ${TAVILY_BASE_URL:https://api.tavily.com}
+  crawler:
+    base-url: ${CRAWLER_BASE_URL:http://localhost:8090}
+    timeout-seconds: ${CRAWLER_TIMEOUT_SECONDS:45}
+  limits:
+    max-candidate-urls: ${RESEARCH_MAX_CANDIDATE_URLS:30}
+    max-pages-per-domain: ${RESEARCH_MAX_PAGES_PER_DOMAIN:10}
+    max-internal-depth: ${RESEARCH_MAX_INTERNAL_DEPTH:2}
+    max-crawled-pages-basic: ${RESEARCH_MAX_CRAWLED_BASIC:8}
+    max-crawled-pages-detailed: ${RESEARCH_MAX_CRAWLED_DETAILED:25}
+    max-search-calls-basic: ${RESEARCH_MAX_SEARCH_BASIC:6}
+    max-search-calls-detailed: ${RESEARCH_MAX_SEARCH_DETAILED:12}
+    max-rounds-basic: ${RESEARCH_MAX_ROUNDS_BASIC:1}
+    max-rounds-detailed: ${RESEARCH_MAX_ROUNDS_DETAILED:3}
+    max-page-content-chars: ${RESEARCH_MAX_PAGE_CHARS:50000}
+    max-duration-seconds: ${RESEARCH_MAX_DURATION_SECONDS:300}
+    per-domain-delay-ms: ${RESEARCH_PER_DOMAIN_DELAY_MS:500}
+

@@ -17,6 +17,13 @@ services:
       timeout: 3s
       retries: 10
 
+  crawler:
+    build: ./crawler-service
+    container_name: sage-crawler
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+
   app:
     build: .
     container_name: sage-app
@@ -24,6 +31,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      crawler:
+        condition: service_started
     ports:
       - "8081:8081"
     environment:
@@ -32,6 +41,8 @@ services:
       SAGE_DB_PASSWORD: sage
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
+      TAVILY_API_KEY: ${TAVILY_API_KEY}
+      CRAWLER_BASE_URL: http://crawler:8090
       SAGE_STORAGE_PATH: /app/data/files
       SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: ${MAX_FILE_SIZE:-100MB}
       SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: ${MAX_REQUEST_SIZE:-100MB}

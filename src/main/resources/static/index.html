@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sage — AI Web Research Agent</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface-2: #273449;
+            --border: #334155;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --green: #10b981;
+            --amber: #f59e0b;
+            --red: #ef4444;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.55;
+        }
+        header {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        header h1 {
+            margin: 0;
+            font-size: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .badge {
+            font-size: 0.72rem;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(59, 130, 246, 0.2);
+            color: #93c5fd;
+            border: 1px solid rgba(59, 130, 246, 0.4);
+        }
+        .layout {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            min-height: calc(100vh - 61px);
+        }
+        @media (max-width: 900px) {
+            .layout { grid-template-columns: 1fr; }
+            aside { border-right: none; border-bottom: 1px solid var(--border); }
+        }
+        aside {
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            padding: 18px;
+            overflow-y: auto;
+        }
+        aside h2 {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--muted);
+            margin: 0 0 12px 0;
+        }
+        .history-item {
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: border-color 0.15s;
+        }
+        .history-item:hover, .history-item.active {
+            border-color: var(--accent);
+        }
+        .history-item .q {
+            font-size: 0.88rem;
+            font-weight: 500;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .history-item .meta {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-top: 4px;
+            display: flex;
+            justify-content: space-between;
+        }
+        main {
+            padding: 24px;
+            max-width: 1100px;
+            width: 100%;
+            margin: 0 auto;
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        textarea {
+            width: 100%;
+            min-height: 110px;
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px 14px;
+            font-size: 1rem;
+            font-family: inherit;
+            resize: vertical;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+        .controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+        select {
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 0.9rem;
+        }
+        button#searchBtn {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 22px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        button#searchBtn:hover:not(:disabled) { background: var(--accent-hover); }
+        button#searchBtn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .stages {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .stage-pill {
+            font-size: 0.8rem;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .stage-pill.done { border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
+        .stage-pill.active { border-color: var(--accent); color: #93c5fd; background: rgba(59,130,246,0.12); font-weight: 600; }
+        .counters {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 10px;
+        }
+        .counter-box {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .counter-box .val { font-size: 1.25rem; font-weight: 700; }
+        .counter-box .lbl { font-size: 0.75rem; color: var(--muted); }
+        .tabs {
+            display: flex;
+            gap: 8px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 16px;
+        }
+        .tab {
+            background: none;
+            border: none;
+            color: var(--muted);
+            padding: 8px 14px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            border-bottom: 2px solid transparent;
+        }
+        .tab.active {
+            color: var(--text);
+            border-bottom-color: var(--accent);
+            font-weight: 600;
+        }
+        .report-body a { color: #60a5fa; }
+        .report-body table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 14px 0;
+        }
+        .report-body th, .report-body td {
+            border: 1px solid var(--border);
+            padding: 8px 10px;
+            text-align: left;
+            font-size: 0.9rem;
+        }
+        .report-body th { background: var(--bg); }
+        .error-banner {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            color: #fca5a5;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 12px;
+        }
+        .source-row, .claim-row {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 10px;
+        }
+        .status-tag {
+            display: inline-block;
+            font-size: 0.72rem;
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-weight: 600;
+            background: var(--surface-2);
+        }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Sage <span class="badge">Research Agent</span></h1>
+    <div style="font-size:0.85rem; color:var(--muted);">Live Web Discovery · Crawl4AI · Claim Verification</div>
+</header>
+
+<div class="layout">
+    <aside>
+        <h2>Research History</h2>
+        <div id="historyList"><div style="color:var(--muted); font-size:0.85rem;">No research runs yet.</div></div>
+    </aside>
+
+    <main>
+        <section class="card">
+            <label for="queryInput" style="display:block; font-weight:600; margin-bottom:8px;">Research Question</label>
+            <textarea id="queryInput" placeholder="Ask any complex research question (e.g., Find the best AI coding assistants and compare their capabilities and pricing)..."></textarea>
+            <div class="controls">
+                <div>
+                    <label for="depthSelect" style="font-size:0.85rem; color:var(--muted); margin-right:6px;">Research Depth:</label>
+                    <select id="depthSelect">
+                        <option value="basic">Basic (Fast)</option>
+                        <option value="detailed">Detailed (Multi-round)</option>
+                    </select>
+                </div>
+                <button id="searchBtn" type="button">Search the Web</button>
+            </div>
+            <div id="errorBanner" class="error-banner hidden"></div>
+        </section>
+
+        <section id="progressSection" class="card hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h2 style="margin:0; font-size:1rem;">Research Progress</h2>
+                <span id="statusBadge" class="badge">RUNNING</span>
+            </div>
+            <div id="stagesGrid" class="stages"></div>
+            <div class="counters">
+                <div class="counter-box"><div class="val" id="cQueries">0</div><div class="lbl">Queries Executed</div></div>
+                <div class="counter-box"><div class="val" id="cDiscovered">0</div><div class="lbl">URLs Discovered</div></div>
+                <div class="counter-box"><div class="val" id="cSelected">0</div><div class="lbl">URLs Selected</div></div>
+                <div class="counter-box"><div class="val" id="cCrawled">0</div><div class="lbl">Pages Crawled</div></div>
+                <div class="counter-box"><div class="val" id="cFailed">0</div><div class="lbl">Pages Failed</div></div>
+                <div class="counter-box"><div class="val" id="cClaims">0</div><div class="lbl">Claims Extracted</div></div>
+                <div class="counter-box"><div class="val" id="cVerified">0</div><div class="lbl">Claims Verified</div></div>
+                <div class="counter-box"><div class="val" id="cConflicting">0</div><div class="lbl">Conflicting</div></div>
+            </div>
+        </section>
+
+        <section id="resultsSection" class="card hidden">
+            <div class="tabs">
+                <button class="tab active" data-tab="reportTab">Final Report</button>
+                <button class="tab" data-tab="claimsTab">Claims &amp; Evidence</button>
+                <button class="tab" data-tab="sourcesTab">Sources Explorer</button>
+                <button class="tab" data-tab="coverageTab">Plan &amp; Coverage</button>
+            </div>
+
+            <div id="reportTab" class="tab-panel report-body"></div>
+            <div id="claimsTab" class="tab-panel hidden"></div>
+            <div id="sourcesTab" class="tab-panel hidden"></div>
+            <div id="coverageTab" class="tab-panel hidden"></div>
+        </section>
+    </main>
+</div>
+
+<script>
+const STAGES = [
+    { key: "UNDERSTANDING_QUERY", label: "1. Understanding query" },
+    { key: "CREATING_RESEARCH_PLAN", label: "2. Creating research plan" },
+    { key: "GENERATING_SEARCH_QUERIES", label: "3. Generating search queries" },
+    { key: "SEARCHING_INTERNET", label: "4. Searching the internet" },
+    { key: "EVALUATING_SEARCH_RESULTS", label: "5. Evaluating search results" },
+    { key: "CRAWLING_WEBSITES", label: "6. Crawling websites" },
+    { key: "EXTRACTING_INFORMATION", label: "7. Extracting information" },
+    { key: "VERIFYING_CLAIMS", label: "8. Verifying claims" },
+    { key: "CHECKING_COVERAGE", label: "9. Checking coverage" },
+    { key: "GENERATING_FINAL_REPORT", label: "10. Generating final report" }
+];
+
+let activeResearchId = null;
+let eventSource = null;
+let pollTimer = null;
+
+document.querySelectorAll(".tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.remove("hidden");
+    });
+});
+
+document.getElementById("searchBtn").addEventListener("click", startResearch);
+
+async function startResearch() {
+    const query = document.getElementById("queryInput").value.trim();
+    const researchDepth = document.getElementById("depthSelect").value;
+    const errorBanner = document.getElementById("errorBanner");
+    errorBanner.classList.add("hidden");
+
+    if (!query) {
+        errorBanner.textContent = "Please enter a research question.";
+        errorBanner.classList.remove("hidden");
+        return;
+    }
+
+    document.getElementById("searchBtn").disabled = true;
+    document.getElementById("resultsSection").classList.add("hidden");
+    document.getElementById("progressSection").classList.remove("hidden");
+
+    try {
+        const res = await fetch("/api/research", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query, researchDepth })
+        });
+        if (!res.ok) {
+            throw new Error(await res.text());
+        }
+        const data = await res.json();
+        activeResearchId = data.researchId;
+        loadHistory();
+        subscribeToProgress(activeResearchId);
+    } catch (err) {
+        errorBanner.textContent = "Failed to start research: " + err.message;
+        errorBanner.classList.remove("hidden");
+        document.getElementById("searchBtn").disabled = false;
+    }
+}
+
+function subscribeToProgress(researchId) {
+    if (eventSource) { eventSource.close(); eventSource = null; }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+
+    eventSource = new EventSource(`/api/research/${researchId}/events`);
+    eventSource.addEventListener("progress", e => {
+        const data = JSON.parse(e.data);
+        renderProgress(data);
+        if (data.status === "COMPLETED" || data.status === "FAILED") {
+            cleanupStreams();
+            loadFullResults(researchId);
+            loadHistory();
+        }
+    });
+    eventSource.addEventListener("completed", () => {
+        cleanupStreams();
+        loadFullResults(researchId);
+        loadHistory();
+    });
+    eventSource.addEventListener("failed", e => {
+        cleanupStreams();
+        loadFullResults(researchId);
+        loadHistory();
+    });
+    eventSource.onerror = () => {
+        // Fallback to polling if SSE disconnects
+        if (!pollTimer) {
+            pollTimer = setInterval(() => pollStatus(researchId), 2000);
+        }
+    };
+}
+
+function cleanupStreams() {
+    if (eventSource) { eventSource.close(); eventSource = null; }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    document.getElementById("searchBtn").disabled = false;
+}
+
+async function pollStatus(researchId) {
+    const res = await fetch(`/api/research/${researchId}/status`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const flat = {
+        status: data.status,
+        currentStage: data.currentStage,
+        stageNumber: data.stageNumber,
+        errorSummary: data.errorSummary,
+        ...data.counters
+    };
+    renderProgress(flat);
+    if (data.status === "COMPLETED" || data.status === "FAILED") {
+        cleanupStreams();
+        loadFullResults(researchId);
+        loadHistory();
+    }
+}
+
+function renderProgress(p) {
+    document.getElementById("progressSection").classList.remove("hidden");
+    document.getElementById("statusBadge").textContent = p.status || "RUNNING";
+
+    const currentIdx = STAGES.findIndex(s => s.key === p.currentStage);
+    const grid = document.getElementById("stagesGrid");
+    grid.innerHTML = STAGES.map((s, idx) => {
+        let cls = "stage-pill";
+        if (p.status === "COMPLETED" || idx < currentIdx) cls += " done";
+        else if (idx === currentIdx) cls += " active";
+        return `<div class="${cls}">${s.label}</div>`;
+    }).join("");
+
+    document.getElementById("cQueries").textContent = p.queriesExecuted ?? 0;
+    document.getElementById("cDiscovered").textContent = p.urlsDiscovered ?? 0;
+    document.getElementById("cSelected").textContent = p.urlsSelected ?? 0;
+    document.getElementById("cCrawled").textContent = p.pagesCrawled ?? 0;
+    document.getElementById("cFailed").textContent = p.pagesFailed ?? 0;
+    document.getElementById("cClaims").textContent = p.claimsExtracted ?? 0;
+    document.getElementById("cVerified").textContent = p.claimsVerified ?? 0;
+    document.getElementById("cConflicting").textContent = p.claimsConflicting ?? 0;
+
+    const errorBanner = document.getElementById("errorBanner");
+    if (p.errorSummary) {
+        errorBanner.textContent = "Error: " + p.errorSummary;
+        errorBanner.classList.remove("hidden");
+    }
+}
+
+async function loadFullResults(researchId) {
+    const [statusRes, reportRes, sourcesRes] = await Promise.all([
+        fetch(`/api/research/${researchId}/status`),
+        fetch(`/api/research/${researchId}/report`),
+        fetch(`/api/research/${researchId}/sources`)
+    ]);
+    const statusData = statusRes.ok ? await statusRes.json() : null;
+    const reportData = reportRes.ok ? await reportRes.json() : null;
+    const sourcesData = sourcesRes.ok ? await sourcesRes.json() : null;
+
+    if (statusData) {
+        renderProgress({
+            status: statusData.status,
+            currentStage: statusData.currentStage,
+            errorSummary: statusData.errorSummary,
+            ...statusData.counters
+        });
+        renderCoverage(statusData);
+    }
+
+    if (reportData) {
+        document.getElementById("resultsSection").classList.remove("hidden");
+        const reportEl = document.getElementById("reportTab");
+        if (reportData.reportContent) {
+            reportEl.innerHTML = marked.parse(reportData.reportContent);
+            reportEl.querySelectorAll("a").forEach(a => { a.target = "_blank"; a.rel = "noopener noreferrer"; });
+        } else {
+            reportEl.innerHTML = `<p style="color:var(--muted);">No final report available yet.</p>`;
+        }
+        renderClaims(reportData.claims || []);
+    }
+
+    if (sourcesData) {
+        renderSources(sourcesData.sources || []);
+    }
+}
+
+function renderClaims(claims) {
+    const el = document.getElementById("claimsTab");
+    if (!claims.length) {
+        el.innerHTML = `<p style="color:var(--muted);">No claims extracted.</p>`;
+        return;
+    }
+    el.innerHTML = claims.map(c => `
+        <div class="claim-row">
+            <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                <span class="status-tag">${escapeHtml(c.verificationStatus)}</span>
+                <span class="status-tag">${escapeHtml(c.category || "FACT")}</span>
+            </div>
+            <div style="font-weight:600; margin-bottom:6px;">${escapeHtml(c.claimText)}</div>
+            ${c.verificationNotes ? `<div style="font-size:0.85rem; color:var(--muted); margin-bottom:6px;">${escapeHtml(c.verificationNotes)}</div>` : ""}
+            ${(c.evidence || []).map(ev => `
+                <div style="font-size:0.82rem; border-left:2px solid var(--accent); padding-left:8px; margin-top:6px;">
+                    <div>"${escapeHtml(ev.evidenceText)}"</div>
+                    <div style="color:var(--muted);">Source: <a href="${escapeHtml(ev.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ev.sourceTitle || ev.sourceUrl)}</a></div>
+                </div>
+            `).join("")}
+        </div>
+    `).join("");
+}
+
+function renderSources(sources) {
+    const el = document.getElementById("sourcesTab");
+    if (!sources.length) {
+        el.innerHTML = `<p style="color:var(--muted);">No sources discovered.</p>`;
+        return;
+    }
+    el.innerHTML = sources.map(s => `
+        <div class="source-row">
+            <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <a href="${escapeHtml(s.finalUrl || s.url)}" target="_blank" rel="noopener noreferrer" style="font-weight:600; color:#60a5fa;">${escapeHtml(s.title || s.url)}</a>
+                <div>
+                    <span class="status-tag">${escapeHtml(s.relevanceStatus)}</span>
+                    <span class="status-tag">${escapeHtml(s.crawlStatus)}</span>
+                </div>
+            </div>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">
+                ${escapeHtml(s.domain || "")} · Query: "${escapeHtml(s.queryUsed || "")}" · Words: ${s.wordCount} · Method: ${escapeHtml(s.extractionMethod || "-")}
+            </div>
+            ${s.relevanceReason ? `<div style="font-size:0.82rem; margin-top:4px;">${escapeHtml(s.relevanceReason)}</div>` : ""}
+            ${s.errorDetails ? `<div style="font-size:0.82rem; color:#fca5a5; margin-top:4px;">Error: ${escapeHtml(s.errorDetails)}</div>` : ""}
+        </div>
+    `).join("");
+}
+
+function renderCoverage(statusData) {
+    const el = document.getElementById("coverageTab");
+    const reqs = statusData.requirements || [];
+    const queries = statusData.queries || [];
+    el.innerHTML = `
+        <h3>Requirements Coverage</h3>
+        ${reqs.map(r => `
+            <div class="source-row" style="display:flex; justify-content:space-between; align-items:center;">
+                <span>${escapeHtml(r.requirementText)}</span>
+                <span class="status-tag">${escapeHtml(r.status)} (${r.evidenceCount})</span>
+            </div>
+        `).join("")}
+        <h3>Executed Search Queries</h3>
+        ${queries.map(q => `
+            <div class="source-row">
+                <strong>${escapeHtml(q.queryText)}</strong>
+                <div style="font-size:0.8rem; color:var(--muted);">Round ${q.roundNumber} · ${escapeHtml(q.desiredSourceType)} · ${escapeHtml(q.executionStatus)}</div>
+            </div>
+        `).join("")}
+    `;
+}
+
+async function loadHistory() {
+    const res = await fetch("/api/research");
+    if (!res.ok) return;
+    const list = await res.json();
+    const container = document.getElementById("historyList");
+    if (!list.length) {
+        container.innerHTML = `<div style="color:var(--muted); font-size:0.85rem;">No research runs yet.</div>`;
+        return;
+    }
+    container.innerHTML = list.map(item => `
+        <div class="history-item ${item.researchId === activeResearchId ? "active" : ""}" onclick="openHistoryItem('${item.researchId}', '${escapeHtml(item.query)}')">
+            <div class="q">${escapeHtml(item.query)}</div>
+            <div class="meta">
+                <span>${escapeHtml(item.status)}</span>
+                <span>${item.pagesCrawled} pages · ${item.claimsExtracted} claims</span>
+            </div>
+        </div>
+    `).join("");
+}
+
+function openHistoryItem(id, queryText) {
+    activeResearchId = id;
+    document.getElementById("queryInput").value = queryText;
+    document.getElementById("errorBanner").classList.add("hidden");
+    loadHistory();
+    loadFullResults(id);
+}
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return "";
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+loadHistory();
+</script>
+</body>
+</html>
