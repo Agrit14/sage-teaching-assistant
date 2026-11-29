@@ -78,8 +78,11 @@ jobs:
             cd ~/sage-app
             docker build -t sage-teaching-assistant:latest .
             export IMAGE_NAME="sage-teaching-assistant:latest"
-            docker compose -f docker-compose.prod.yml up -d --build --remove-orphans
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans postgres sage-app
             docker image prune -f
+
+            echo "Building/starting crawler service in background..."
+            nohup docker compose -f docker-compose.prod.yml up -d --build crawler > ~/sage-app/crawler-build.log 2>&1 &
 
             echo "Verifying application startup..."
             for i in $(seq 1 40); do
