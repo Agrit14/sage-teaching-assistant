@@ -76,6 +76,8 @@ jobs:
           ssh -i ~/.ssh/id_vm $VM_USER@$VM_HOST "GEMINI_API_KEY='$GEMINI_API_KEY' TAVILY_API_KEY='$TAVILY_API_KEY' bash -s" << 'EOF'
             set -e
             cd ~/sage-app
+            # Free VM RAM/CPU before building on small instances
+            docker rm -f sage-app sage-crawler >/dev/null 2>&1 || true
             docker build -t sage-teaching-assistant:latest .
             export IMAGE_NAME="sage-teaching-assistant:latest"
             docker compose -f docker-compose.prod.yml up -d --remove-orphans postgres sage-app
