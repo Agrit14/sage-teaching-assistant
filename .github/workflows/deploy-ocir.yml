@@ -90,8 +90,6 @@ jobs:
                 docker ps | grep -E "sage-app|sage-postgres"
                 echo "Checking exposed Research API..."
                 curl -sSf http://localhost:8081/api/research >/dev/null && echo "Research API /api/research is UP!"
-                echo "Building/starting crawler service in background..."
-                nohup docker compose -f docker-compose.prod.yml up -d --build crawler > ~/sage-app/crawler-build.log 2>&1 &
                 exit 0
               fi
               echo "Waiting for sage-app to become healthy... ($i/80)"

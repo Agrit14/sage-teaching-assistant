@@ -42,8 +42,8 @@ public class ClaimVerificationService {
         Map<Long, List<ResearchClaimEvidence>> evidenceByClaim = allEvidence.stream()
                 .collect(Collectors.groupingBy(ResearchClaimEvidence::getClaimId));
 
-        // Process in batches of 12 claims for fast, bounded LLM responses
-        int batchSize = 12;
+        // Process in batches of 25 claims to minimize LLM round-trips
+        int batchSize = 25;
         for (int i = 0; i < claims.size(); i += batchSize) {
             List<ResearchClaim> batch = claims.subList(i, Math.min(i + batchSize, claims.size()));
             verifyBatch(batch, evidenceByClaim, sourceMap);

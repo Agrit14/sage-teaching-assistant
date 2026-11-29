@@ -262,7 +262,8 @@ public class ResearchOrchestratorService {
                     if (Instant.now().isAfter(deadline)) {
                         break;
                     }
-                    List<ExtractedClaimItem> items = extractionService.extractClaims(task.getOriginalQuery(), plan, src);
+                    List<ExtractedClaimItem> items = extractionService.extractClaims(
+                            task.getOriginalQuery(), plan, src, detailed ? 3 : 1);
                     for (ExtractedClaimItem item : items) {
                         ResearchClaim claim = claimRepo.save(
                                 new ResearchClaim(researchId, item.claimText(), item.category()));

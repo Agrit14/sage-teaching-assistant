@@ -32,6 +32,10 @@ public class ContentExtractionService {
     }
 
     public List<ExtractedClaimItem> extractClaims(String originalQuery, ResearchPlan plan, ResearchSource source) {
+        return extractClaims(originalQuery, plan, source, 1);
+    }
+
+    public List<ExtractedClaimItem> extractClaims(String originalQuery, ResearchPlan plan, ResearchSource source, int maxChunksLimit) {
         String content = source.getExtractedContent();
         if (content == null || content.isBlank()) {
             return List.of();
@@ -40,8 +44,7 @@ public class ContentExtractionService {
         List<String> chunks = chunkByHeadings(content, CHUNK_SIZE_CHARS);
         List<ExtractedClaimItem> allClaims = new ArrayList<>();
 
-        // Process up to 3 chunks per page to stay within token/time budgets
-        int maxChunks = Math.min(chunks.size(), 3);
+        int maxChunks = Math.min(chunks.size(), Math.max(1, maxChunksLimit));
         for (int idx = 0; idx < maxChunks; idx++) {
             String chunk = chunks.get(idx);
             allClaims.addAll(extractFromChunk(originalQuery, plan, source, chunk, idx + 1, maxChunks));
