@@ -5,19 +5,26 @@ import socket
 from typing import List, Optional
 from urllib.parse import urljoin, urlparse
 
+import html2text
 import httpx
+from bs4 import BeautifulSoup
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode
 
-app = FastAPI(title="Sage Crawl4AI Service", version="1.0.0")
+app = FastAPI(title="Sage Crawl4AI Service", version="1.1.0")
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; SageResearchBot/1.0; +https://github.com/Agrit14/sage-teaching-assistant)",
+    "Accept": "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8",
+}
 
 
 class CrawlRequest(BaseModel):
     url: str
-    timeout_seconds: int = Field(default=35, ge=5, le=120)
+    timeout_seconds: int = Field(default=30, ge=5, le=120)
     max_content_chars: int = Field(default=50000, ge=1000, le=200000)
 
 
@@ -87,6 +94,41 @@ def _extract_pdf_text(content_bytes: bytes, max_chars: int) -> str:
     return combined[:max_chars]
 
 
+def _extract_html_markdown(html: str, final_url: str, max_chars: int) -> tuple[Optional[str], str, List[str]]:
+    soup = BeautifulSoup(html, "html.parser")
+    title = soup.title.string.strip() if soup.title and soup.title.string else None
+
+    final_domain = (urlparse(final_url).hostname or "").lower()
+    links: List[str] = []
+    for a in soup.find_all("a", href=True):
+        abs_link = urljoin(final_url, a["href"].strip())
+        p = urlparse(abs_link)
+        if p.scheme in ("http", "https") and (p.hostname or "").lower() == final_domain:
+            links.append(abs_link)
+        if len(links) >= 25:
+            break
+
+    for tag in soup(["script", "style", "noscript", "nav", "footer", "header", "aside", "svg"]):
+        tag.decompose()
+
+    converter = html2text.HTML2Text()
+    converter.ignore_links = False
+    converter.ignore_images = True
+    converter.body_width = 0
+    md = converter.handle(str(soup)).strip()
+    if len(md) > max_chars:
+        md = md[:max_chars]
+
+    return title, md, list(dict.fromkeys(links))
+
+
+def _looks_like_js_shell(html: str, word_count: int) -> bool:
+    if word_count < 80:
+        return True
+    lower = html[:4000].lower()
+    return "you need to enable javascript" in lower or "please enable javascript" in lower
+
+
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()
 
@@ -110,41 +152,40 @@ async def crawl_page(req: CrawlRequest):
     parsed_req = urlparse(req.url)
     domain = (parsed_req.hostname or "").lower()
 
-    # Check if URL is a PDF or returns application/pdf via lightweight HEAD/GET
+    # Fast HTTP path first (avoids launching headless Chromium unless needed)
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=req.timeout_seconds) as client:
-            head_resp = await client.head(req.url, headers={"User-Agent": "SageResearchBot/1.0"})
-            final_url = str(head_resp.url)
+        async with httpx.AsyncClient(follow_redirects=True, timeout=min(req.timeout_seconds, 15)) as client:
+            resp = await client.get(req.url, headers=HEADERS)
+            final_url = str(resp.url)
             safe_final, reason_final = _is_safe_public_url(final_url)
             if not safe_final:
                 return CrawlResponse(
                     requested_url=req.url,
                     final_url=final_url,
-                    http_status=head_resp.status_code,
+                    http_status=resp.status_code,
                     crawl_status="BLOCKED",
                     domain=domain,
                     error_details=f"Redirect target blocked: {reason_final}",
                 )
 
-            ctype = head_resp.headers.get("content-type", "").lower()
+            ctype = resp.headers.get("content-type", "").lower()
             if "application/pdf" in ctype or final_url.lower().endswith(".pdf"):
-                pdf_resp = await client.get(final_url, headers={"User-Agent": "SageResearchBot/1.0"})
-                if pdf_resp.status_code >= 400:
+                if resp.status_code >= 400:
                     return CrawlResponse(
                         requested_url=req.url,
                         final_url=final_url,
-                        http_status=pdf_resp.status_code,
+                        http_status=resp.status_code,
                         crawl_status="FAILED",
                         domain=domain,
                         extraction_method="pdf",
-                        error_details=f"HTTP {pdf_resp.status_code} fetching PDF",
+                        error_details=f"HTTP {resp.status_code} fetching PDF",
                     )
-                text = _extract_pdf_text(pdf_resp.content, req.max_content_chars)
+                text = _extract_pdf_text(resp.content, req.max_content_chars)
                 words = len(text.split())
                 return CrawlResponse(
                     requested_url=req.url,
                     final_url=final_url,
-                    http_status=pdf_resp.status_code,
+                    http_status=resp.status_code,
                     crawl_status="CRAWLED" if words > 0 else "FAILED",
                     title=final_url.split("/")[-1] or "PDF Document",
                     domain=urlparse(final_url).hostname or domain,
@@ -154,15 +195,38 @@ async def crawl_page(req: CrawlRequest):
                     content_hash=_sha256(text) if text else None,
                     error_details=None if words > 0 else "Empty PDF text",
                 )
+
+            if resp.status_code < 400 and ("text/html" in ctype or "text/plain" in ctype):
+                title, md, links = _extract_html_markdown(resp.text, final_url, req.max_content_chars)
+                words = len(md.split())
+                if not _looks_like_js_shell(resp.text, words):
+                    final_domain = (urlparse(final_url).hostname or domain).lower()
+                    return CrawlResponse(
+                        requested_url=req.url,
+                        final_url=final_url,
+                        http_status=resp.status_code,
+                        crawl_status="CRAWLED",
+                        title=title,
+                        domain=final_domain,
+                        extraction_method="http",
+                        markdown_content=md,
+                        word_count=words,
+                        content_hash=_sha256(md),
+                        discovered_links=links,
+                    )
     except Exception:
-        # Proceed to Crawl4AI browser crawler if HEAD fails (many servers block HEAD)
+        # Fall through to browser rendering for JS-heavy or strict-header pages
         pass
 
-    # Browser-rendered crawl using Crawl4AI
-    browser_cfg = BrowserConfig(headless=True, verbose=False)
+    # Browser-rendered fallback using Crawl4AI (for JS-heavy pages)
+    browser_cfg = BrowserConfig(
+        headless=True,
+        verbose=False,
+        extra_args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+    )
     run_cfg = CrawlerRunConfig(
         cache_mode=CacheMode.BYPASS,
-        page_timeout=req.timeout_seconds * 1000,
+        page_timeout=min(req.timeout_seconds, 25) * 1000,
         word_count_threshold=10,
         excluded_tags=["nav", "footer", "header", "aside", "script", "style"],
         remove_overlay_elements=True,

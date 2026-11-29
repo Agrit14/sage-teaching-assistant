@@ -151,7 +151,7 @@ public class ResearchOrchestratorService {
                 // Stage 3: Generating search queries
                 advanceStage(task, ResearchStage.GENERATING_SEARCH_QUERIES);
                 int remainingSearchBudget = maxSearchCalls - task.getQueriesExecuted();
-                int roundQueryBudget = Math.min(remainingSearchBudget, detailed ? 5 : 4);
+                int roundQueryBudget = Math.min(remainingSearchBudget, detailed ? 5 : 3);
                 List<GeneratedQuery> roundQueries = (pendingQueries != null && !pendingQueries.isEmpty())
                         ? pendingQueries
                         : strategyService.generateQueries(task.getOriginalQuery(), plan, roundQueryBudget, executedQueries);

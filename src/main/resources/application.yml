@@ -65,10 +65,10 @@ research:
     max-candidate-urls: ${RESEARCH_MAX_CANDIDATE_URLS:30}
     max-pages-per-domain: ${RESEARCH_MAX_PAGES_PER_DOMAIN:10}
     max-internal-depth: ${RESEARCH_MAX_INTERNAL_DEPTH:2}
-    max-crawled-pages-basic: ${RESEARCH_MAX_CRAWLED_BASIC:8}
-    max-crawled-pages-detailed: ${RESEARCH_MAX_CRAWLED_DETAILED:25}
-    max-search-calls-basic: ${RESEARCH_MAX_SEARCH_BASIC:6}
-    max-search-calls-detailed: ${RESEARCH_MAX_SEARCH_DETAILED:12}
+    max-crawled-pages-basic: ${RESEARCH_MAX_CRAWLED_BASIC:4}
+    max-crawled-pages-detailed: ${RESEARCH_MAX_CRAWLED_DETAILED:20}
+    max-search-calls-basic: ${RESEARCH_MAX_SEARCH_BASIC:3}
+    max-search-calls-detailed: ${RESEARCH_MAX_SEARCH_DETAILED:10}
     max-rounds-basic: ${RESEARCH_MAX_ROUNDS_BASIC:1}
     max-rounds-detailed: ${RESEARCH_MAX_ROUNDS_DETAILED:3}
     max-page-content-chars: ${RESEARCH_MAX_PAGE_CHARS:50000}
