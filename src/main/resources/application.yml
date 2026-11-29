@@ -47,7 +47,7 @@ management:
 
 gemini:
   api-key: ${GEMINI_API_KEY:}
-  model: ${GEMINI_MODEL:gemini-3.5-flash}
+  model: ${GEMINI_MODEL:gemini-4-hydrogen}
   base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/models}
 
 sage:

@@ -32,11 +32,11 @@ public class GeminiClient {
     private final ObjectMapper objectMapper;
 
     public GeminiClient(@Value("${gemini.api-key:}") String apiKey,
-                        @Value("${gemini.model:gemini-3.5-flash}") String model,
+                        @Value("${gemini.model:gemini-4-hydrogen}") String model,
                         @Value("${gemini.base-url:https://generativelanguage.googleapis.com/v1beta/models}") String baseUrl,
                         ObjectMapper objectMapper) {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
-        this.model = model != null ? model.trim() : "gemini-3.5-flash";
+        this.model = model != null ? model.trim() : "gemini-4-hydrogen";
         this.baseUrl = baseUrl != null ? baseUrl.trim() : "https://generativelanguage.googleapis.com/v1beta/models";
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(10));
